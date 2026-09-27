@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import { getSiteConfig } from '@/lib/config';
+import { guestWeddingDate, guestTime } from '@/lib/i18n/wedding';
 import { getI18n } from '@/lib/i18n/server';
 import { publicScheduleEvents, scheduleDays, type ScheduleEvent } from '@/lib/schedule';
 import { weddingIsoDate } from '@/lib/weddingDate';
-import { parseIsoDate } from '@/lib/i18n';
+import { parseIsoDate, type Locale } from '@/lib/i18n';
 import FadeIn from '@/components/FadeIn';
 
 export default function SchedulePage() {
@@ -44,7 +45,7 @@ export default function SchedulePage() {
                         {m.schedule.title}
                     </h1>
                     <p className="mt-4 text-xl text-gray-500 italic font-serif">
-                        {config.weddingDate}
+                        {guestWeddingDate(i18n.locale, config.weddingDate)}
                     </p>
 
                     <div className="flex flex-col sm:flex-row gap-4 justify-center mt-8">
@@ -68,7 +69,7 @@ export default function SchedulePage() {
                         {m.schedule.empty}
                     </p>
                 ) : !multiDay ? (
-                    <Timeline events={days[0].events} />
+                    <Timeline locale={i18n.locale} events={days[0].events} />
                 ) : (
                     <div className="max-w-3xl mx-auto">
                         {/* The weekend at a glance — each day a jump to its section. */}
@@ -122,7 +123,7 @@ export default function SchedulePage() {
                                             </div>
                                             <div className="h-px flex-1 bg-gradient-to-l from-transparent to-accent/40" />
                                         </FadeIn>
-                                        <Timeline events={day.events} />
+                                        <Timeline locale={i18n.locale} events={day.events} />
                                     </section>
                                 );
                             })}
@@ -155,7 +156,7 @@ export default function SchedulePage() {
 }
 
 /** One day's events down a line, the time beside each. */
-function Timeline({ events }: { events: ScheduleEvent[] }) {
+function Timeline({ events, locale }: { events: ScheduleEvent[]; locale: Locale }) {
     return (
         <div className="max-w-3xl mx-auto">
             <div className="space-y-12">
@@ -168,7 +169,7 @@ function Timeline({ events }: { events: ScheduleEvent[] }) {
 
                         {/* Time Display (Left on Desktop) */}
                         <div className="hidden sm:block w-24 pt-1 pr-6 text-right">
-                            <span className="text-sm font-bold text-accent tracking-wider uppercase">{event.time}</span>
+                            <span className="text-sm font-bold text-accent">{guestTime(locale, event.time)}</span>
                         </div>
 
                         {/* Content */}
@@ -176,7 +177,7 @@ function Timeline({ events }: { events: ScheduleEvent[] }) {
                             <div className="flex items-center mb-2">
                                 {/* Mobile Time */}
                                 <div className="sm:hidden mr-4">
-                                    <span className="text-sm font-bold text-accent tracking-wider uppercase">{event.time}</span>
+                                    <span className="text-sm font-bold text-accent">{guestTime(locale, event.time)}</span>
                                 </div>
                                 {/* Dot */}
                                 <div className="absolute left-0 sm:left-[5.5rem] w-4 h-4 rounded-full bg-accent border-4 border-white shadow-sm transform -translate-x-1.5 sm:translate-x-[0.2rem]"></div>

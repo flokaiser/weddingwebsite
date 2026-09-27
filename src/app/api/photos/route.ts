@@ -40,7 +40,7 @@ export async function GET() {
             .map((p) => ({
                 id: p.id,
                 filename: p.filename,
-                alt: p.alt ?? '',
+                alt: p.alt || p.title || p.description || '',
                 hearted: true,
                 order: p.order ?? 0,
                 title: p.title,

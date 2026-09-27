@@ -150,7 +150,7 @@ function SortablePhoto({ photo, onSetHero, onDelete, onToggleHeart, onEdit, onOp
 
                 <div className="flex justify-between items-end">
                     <div className="text-white text-xs max-w-[70%]">
-                        <div className="font-semibold truncate">{photo.title || photo.alt}</div>
+                        <div className="font-semibold truncate">{photo.title || photo.alt || 'Untitled photo'}</div>
                         {photo.description && <div className="text-gray-300 text-[10px] truncate">{photo.description}</div>}
                         <div className="text-gray-400 text-[10px] truncate mt-1">{photo.filename}</div>
                     </div>
@@ -410,6 +410,7 @@ export default function AdminPhotos() {
         setUploading(true);
         const files = Array.from(e.target.files);
         let successCount = 0;
+        const errors = new Set<string>();
 
         // Disable input during upload
         if (fileInputRef.current) fileInputRef.current.value = '';
@@ -427,9 +428,12 @@ export default function AdminPhotos() {
 
                 if (res.ok) {
                     successCount++;
+                } else {
+                    const result = await res.json();
+                    errors.add(result.error || 'Upload failed.');
                 }
-            } catch (err) {
-                console.error('Upload error for file:', file.name, err);
+            } catch {
+                errors.add('Could not upload the photo. Check your connection and try again.');
             }
         }
 
@@ -437,7 +441,7 @@ export default function AdminPhotos() {
         setUploading(false);
 
         if (successCount < files.length) {
-            alert(`Uploaded ${successCount}/${files.length} photos. Some failed.`);
+            alert(`Uploaded ${successCount}/${files.length} photos.\n${[...errors].join('\n')}`);
         }
     };
 
@@ -568,7 +572,7 @@ export default function AdminPhotos() {
             <div className="flex justify-between items-center mb-6">
                 <div>
                     <h1 className="text-3xl font-bold text-gray-900 mb-2">Photo Management</h1>
-                    <p className="text-gray-600">Upload, organize, and manage your wedding photos</p>
+                    <p className="text-gray-600">Upload, organize, and manage your wedding photos. New images are rotated automatically and private metadata is removed.</p>
                 </div>
                 <div>
                     <input

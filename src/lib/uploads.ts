@@ -36,37 +36,51 @@ export function extensionOf(filename: string): string {
 export function safeImageFilename(original: string, prefix = ''): string | null {
     const ext = extensionOf(path.basename(original || ''));
     if (!IMAGE_EXTENSIONS.has(ext)) return null;
-    return `${prefix}${Date.now()}-${randomBytes(4).toString('hex')}.${ext}`;
+    return `${prefix}${Date.now()}-${randomBytes(4).toString('hex')}.${ext === 'heic' ? 'jpg' : ext}`;
 }
 
-/** Formats re-encoded on upload. GIF keeps its animation untouched; HEIC needs a decoder sharp may lack. */
-const CLEANED = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif']);
+interface CleanImage {
+    data: Buffer;
+    extension: string;
+    filename: string;
+}
 
 /**
- * The bytes to store for an uploaded image: turned upright from its EXIF
- * orientation, then written again *without* its metadata. A phone photo
- * carries the GPS position it was taken at, and every photo on the public
- * pages can be downloaded — so a picture of the couple at home published
- * their address. (Prompted by the flokaiser fork, 2026-09.)
- *
- * The format is kept, so the stored filename's extension stays true. Anything
- * sharp cannot read is stored as it came rather than refused.
+ * Stored photos can be downloaded at full resolution. Apply EXIF orientation
+ * before sharp removes metadata and never write the original on decode failure.
+ * Keep all frames of animated GIF and WebP files. HEIC needs a decoder and is
+ * converted to JPEG for browsers that cannot display HEIC.
  */
-export async function cleanImageUpload(file: File): Promise<Buffer> {
-    const original = Buffer.from(await file.arrayBuffer());
+export async function processImageUpload(file: File, prefix = ''): Promise<CleanImage | { error: string }> {
+    const problem = rejectUpload(file);
+    if (problem) return { error: problem };
+
     const ext = extensionOf(file.name);
-    if (!CLEANED.has(ext)) return original;
+    const filename = safeImageFilename(file.name, prefix);
+    if (!filename) return { error: 'Unsupported image type' };
+
+    const extension = extensionOf(filename);
+    const input = Buffer.from(await file.arrayBuffer());
     try {
-        // sharp drops all metadata unless asked to keep it; rotate() with no
-        // angle applies the EXIF orientation before that tag is lost.
-        const image = sharp(original, { failOn: 'none' }).rotate();
-        if (ext === 'jpg' || ext === 'jpeg') return await image.jpeg({ quality: 90, mozjpeg: true }).toBuffer();
-        if (ext === 'png') return await image.png().toBuffer();
-        if (ext === 'webp') return await image.webp({ quality: 90 }).toBuffer();
-        return await image.avif({ quality: 70 }).toBuffer();
-    } catch (error) {
-        console.error('Could not clean an uploaded image; storing it as sent:', error);
-        return original;
+        const image = sharp(input, { animated: true });
+        const { format, compression } = await image.metadata();
+        const detected = format === 'heif' ? (compression === 'av1' ? 'avif' : 'heic') : format;
+        if (detected !== (ext === 'jpg' ? 'jpeg' : ext)) {
+            return { error: 'The image format does not match the filename' };
+        }
+        image.autoOrient();
+        switch (extension) {
+            case 'jpg':
+            case 'jpeg': image.jpeg({ quality: 90, mozjpeg: true }); break;
+            case 'png': image.png(); break;
+            case 'gif': image.gif(); break;
+            case 'webp': image.webp({ quality: 90 }); break;
+            case 'avif': image.avif({ quality: 70 }); break;
+            default: return { error: 'Unsupported image type' };
+        }
+        return { filename, extension, data: await image.toBuffer() };
+    } catch {
+        return { error: 'The image could not be processed. Try exporting it as a JPEG or PNG.' };
     }
 }
 

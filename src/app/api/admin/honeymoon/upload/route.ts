@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
-import { PHOTOS_DIR, cleanImageUpload, rejectUpload, resolveInPhotos, safeImageFilename } from '@/lib/uploads';
+import { PHOTOS_DIR, processImageUpload, resolveInPhotos } from '@/lib/uploads';
 
 /**
  * Uploads for the honeymoon portal: place photos and trip documents.
@@ -32,7 +32,8 @@ export async function POST(request: Request) {
         }
 
         const extension = path.extname(file.name).toLowerCase();
-        let filename: string | null = null;
+        let filename: string;
+        let data: Buffer;
 
         if (kind === 'document' && DOC_EXTENSIONS.has(extension)) {
             if (file.size > MAX_DOC_BYTES) {
@@ -44,22 +45,19 @@ export async function POST(request: Request) {
                 .replace(/[^a-zA-Z0-9-_]/g, '-')
                 .slice(0, 60) || 'document';
             filename = `${Date.now()}-${base}.pdf`;
+            data = Buffer.from(await file.arrayBuffer());
         } else {
-            const problem = rejectUpload(file);
-            if (problem) return NextResponse.json({ error: problem }, { status: 400 });
-            filename = safeImageFilename(file.name);
+            const image = await processImageUpload(file);
+            if ('error' in image) return NextResponse.json({ error: image.error }, { status: 400 });
+            filename = image.filename;
+            data = image.data;
         }
 
-        if (!filename) {
-            return NextResponse.json({ error: 'Unsupported file type' }, { status: 400 });
-        }
         const target = resolveInPhotos(filename);
         if (!target) return NextResponse.json({ error: 'Bad filename' }, { status: 400 });
 
         if (!fs.existsSync(PHOTOS_DIR)) fs.mkdirSync(PHOTOS_DIR, { recursive: true });
-        fs.writeFileSync(target, kind === 'document' && DOC_EXTENSIONS.has(extension)
-            ? Buffer.from(await file.arrayBuffer())
-            : await cleanImageUpload(file));
+        fs.writeFileSync(target, data);
 
         return NextResponse.json({ success: true, filename });
     } catch (error) {

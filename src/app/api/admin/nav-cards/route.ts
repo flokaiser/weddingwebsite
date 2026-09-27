@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSiteConfig, updateSiteConfig } from '@/lib/config';
 import fs from 'fs';
 import path from 'path';
-import { extensionOf, IMAGE_EXTENSIONS, PHOTOS_DIR, rejectUpload, resolveInPhotos, cleanImageUpload } from '@/lib/uploads';
+import { extensionOf, IMAGE_EXTENSIONS, PHOTOS_DIR, resolveInPhotos, processImageUpload } from '@/lib/uploads';
 
 const NAV_CARDS_DIR = path.join(PHOTOS_DIR, 'nav-cards');
 
@@ -35,15 +35,15 @@ export async function POST(request: Request) {
     if (!VALID_SLUGS.includes(slug)) {
       return NextResponse.json({ error: 'Invalid slug' }, { status: 400 });
     }
-    const problem = rejectUpload(file);
-    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+    const image = await processImageUpload(file);
+    if ('error' in image) return NextResponse.json({ error: image.error }, { status: 400 });
 
     if (!fs.existsSync(NAV_CARDS_DIR)) fs.mkdirSync(NAV_CARDS_DIR, { recursive: true });
 
-    const filename = `${slug}.${extensionOf(file.name)}`;
+    const filename = `${slug}.${image.extension}`;
     const filepath = path.join(NAV_CARDS_DIR, filename);
+    fs.writeFileSync(filepath, image.data);
     removeOldVariants(slug, filepath);
-    fs.writeFileSync(filepath, await cleanImageUpload(file));
 
     await record(slug, filename);
     return NextResponse.json({ success: true, filename });

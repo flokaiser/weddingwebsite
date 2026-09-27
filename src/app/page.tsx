@@ -5,6 +5,7 @@ import FadeIn from '@/components/FadeIn';
 import HeroCollapse from '@/components/HeroCollapse';
 import NavCards from '@/components/NavCards';
 import { photoSrc, photoSrcSet } from '@/lib/photoSrc';
+import { guestWeddingDate, guestTime } from '@/lib/i18n/wedding';
 import { getI18n } from '@/lib/i18n/server';
 
 export const dynamic = 'force-dynamic';
@@ -26,15 +27,16 @@ function renderWithLinks(text: string) {
 
 export default function Home() {
   const config = getSiteConfig();
-  const { m, fill } = getI18n();
+  const { m, fill, locale } = getI18n();
   const h = m.home;
   const isBasicMode = config.basicMode || false;
   const showVenue = config.basicModeShowVenue || false;
   const bgColor = config.pageBgColors?.home || '#ffffff';
   // The date line under the names: "June 15, 2027 · 4:00 PM" unless the couple
   // turned the time off (or never typed one).
-  const time = config.heroShowTime !== false ? (config.weddingTime || '').trim() : '';
-  const when = time ? <>{config.weddingDate}<span aria-hidden="true"> · </span>{time}</> : config.weddingDate;
+  const date = guestWeddingDate(locale, config.weddingDate);
+  const time = guestTime(locale, (config.weddingTime || '').trim());
+  const when = config.heroShowTime !== false && time ? <>{date}<span aria-hidden="true"> · </span>{time}</> : date;
   const aboutBgColor = config.pageBgColors?.about || '#ffffff';
   const slideshowEnabled = config.heroSlideshowEnabled || false;
   const slideshowImages = config.heroSlideshowImages || [];
@@ -264,7 +266,7 @@ export default function Home() {
                   <div className="bg-white p-8 rounded-2xl shadow-lg border border-gray-100 transform hover:-translate-y-1 transition-transform duration-300">
                     <h3 className="text-xl font-bold text-gray-900 mb-2">{h.ceremony}</h3>
                     <p className="text-gray-600 whitespace-pre-line">
-                      {config.ceremonyText || fill(h.ceremonyDefault, { time: config.weddingTime || '', venue: config.weddingVenue || h.theVenue })}
+                      {config.ceremonyText || fill(h.ceremonyDefault, { time, venue: config.weddingVenue || h.theVenue })}
                     </p>
                   </div>
                 </FadeIn>

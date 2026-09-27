@@ -84,7 +84,9 @@ Full list: **[Features](https://github.com/Soccerbeats/weddingwebsite/wiki/Featu
 
 ## Quick start
 
-The image is on GitHub Container Registry, so there is nothing to build:
+The production and demo seeder workflows on this branch target **Linux ARM64**
+only. The commands below pull the published images. A local rebase does not
+publish them.
 
 ```bash
 cp docker/.env.example docker/.env        # set POSTGRES_PASSWORD and ADMIN_PASSWORD
@@ -131,6 +133,11 @@ The guest-facing site speaks five languages:
 
 **To change it:** Admin → **Settings** → **Site language**, and pick one. It saves
 itself, and every guest sees the new language from their next page load.
+
+You can enter the wedding date as `04.03.2028` or `4. März 2028`. With **Deutsch**
+selected, guests see dates like **4. März 2028** and times like **16:30 Uhr**.
+The shared honeymoon link and **Copy day** also use German. For the other site
+languages, the shared trip stays in English. The trip keeps its own clock setting.
 
 What changes:
 

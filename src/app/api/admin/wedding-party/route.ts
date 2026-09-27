@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { writeFile, unlink } from 'fs/promises';
 import fs from 'fs';
 import path from 'path';
-import { PHOTOS_DIR, cleanImageUpload, rejectUpload, resolveInPhotos, safeImageFilename } from '@/lib/uploads';
+import { PHOTOS_DIR, processImageUpload, resolveInPhotos } from '@/lib/uploads';
 
 /** Photo uploads for wedding-party members. The member data itself lives in site.json. */
 
@@ -16,14 +16,12 @@ export async function POST(request: NextRequest) {
         if (!(file instanceof File)) {
             return NextResponse.json({ error: 'No file provided' }, { status: 400 });
         }
-        const problem = rejectUpload(file);
-        if (problem) return NextResponse.json({ error: problem }, { status: 400 });
-
-        const filename = safeImageFilename(file.name, `wedding-party-${memberType}-`);
-        if (!filename) return NextResponse.json({ error: 'Unsupported image type' }, { status: 400 });
+        const image = await processImageUpload(file, `wedding-party-${memberType}-`);
+        if ('error' in image) return NextResponse.json({ error: image.error }, { status: 400 });
+        const { filename, data } = image;
 
         if (!fs.existsSync(PHOTOS_DIR)) fs.mkdirSync(PHOTOS_DIR, { recursive: true });
-        await writeFile(path.join(PHOTOS_DIR, filename), await cleanImageUpload(file));
+        await writeFile(path.join(PHOTOS_DIR, filename), data);
 
         return NextResponse.json({ success: true, filename, message: 'Photo uploaded successfully' });
     } catch (error) {

@@ -127,6 +127,11 @@ jobs:
           echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
           echo "Image: $IMAGE — version v$VERSION (sha $SHORT_SHA)"
 
+      - name: Set up QEMU for ARM64
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -154,7 +159,7 @@ jobs:
           # Cache the npm install and Next.js build layers between runs.
           cache-from: type=gha
           cache-to: type=gha,mode=max
-          platforms: linux/amd64
+          platforms: linux/arm64
 
   # Tell Portainer to pull the image it was just handed and swap the container,
   # so a merge to main reaches the running site without anyone pressing a

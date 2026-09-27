@@ -10,6 +10,8 @@
  */
 import { LOCALES, resolveLocale, type Locale } from '../src/lib/i18n/locales';
 import { fill, plural, formatDate, parseIsoDate, type Plural } from '../src/lib/i18n/format';
+import { guestTime, guestWeddingDate } from '../src/lib/i18n/wedding';
+import { isPastWeddingDay, weddingDateTime, weddingIsoDate } from '../src/lib/weddingDate';
 import { MESSAGES } from '../src/lib/i18n/messages';
 
 let failures = 0;
@@ -99,6 +101,21 @@ console.log('\nThe helpers');
     check('dates follow the language', formatDate('de', d, long).includes('Juni') && formatDate('es', d, long).includes('junio')
         && formatDate('sv', d, long).includes('juni') && formatDate('ru', d, long).includes('июня') && formatDate('en', d, long).includes('June'),
         (Object.keys(LOCALES) as Locale[]).map(l => formatDate(l, d, long)).join(' | '));
+    check('German dates work in settings and on the schedule',
+        ['4.3.2028', '4. März 2028', '4. Maerz 2028', '04.03.2028', 'March 4, 2028', '3/4/2028']
+            .every(raw => weddingIsoDate(raw) === '2028-03-04'));
+    check('invalid days never roll into the next month',
+        ['29.02.2027', '31. Juni 2027', '2027-02-29'].every(raw => weddingIsoDate(raw) === null));
+    check('German date display follows the language', guestWeddingDate('de', '2028-03-04') === '4. März 2028'
+        && guestWeddingDate('en', 'March 4, 2028') === 'March 4, 2028' && guestWeddingDate('de', 'TBD') === 'TBD');
+    check('German times use a 24-hour clock', guestTime('de', '4:30 PM') === '16:30 Uhr'
+        && guestTime('de', '12am') === '00:00 Uhr' && guestTime('de', '8 Uhr') === '08:00 Uhr');
+    check('free text and other languages keep the supplied time',
+        guestTime('de', 'nach dem Essen') === 'nach dem Essen' && guestTime('sv', '4pm') === '4pm');
+    check('countdown and RSVP lock use the same local date',
+        weddingDateTime('4. März 2028', '16.30 Uhr')?.getTime() === new Date(2028, 2, 4, 16, 30).getTime()
+        && !isPastWeddingDay('04.03.2028', new Date(2028, 2, 3, 23, 59))
+        && isPastWeddingDay('04.03.2028', new Date(2028, 2, 4)));
     check('no setting means English', resolveLocale(undefined) === 'en' && resolveLocale('') === 'en');
     check('an unknown language means English', resolveLocale('klingon') === 'en' && resolveLocale(42) === 'en');
     check('a known language is kept', resolveLocale('sv') === 'sv');

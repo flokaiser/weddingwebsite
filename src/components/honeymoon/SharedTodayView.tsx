@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import TodaySheet, { useNightMode, useNowMinutes } from './TodaySheet';
+import { useI18n } from '@/components/I18nProvider';
+import { sharedTodayMessages } from '@/lib/i18n/today';
+import TodaySheet, { TodayMessages, useNightMode, useNowMinutes } from './TodaySheet';
 import { planForDay, planForToday } from '@/lib/honeymoonToday';
 import { nominalZone, sunTimesLocal } from '@/lib/honeymoonSun';
 import { hasCoords } from '@/lib/honeymoon';
@@ -22,6 +24,7 @@ export default function SharedTodayView({ payload, scope, label }: {
     scope: ShareScope;
     label: string;
 }) {
+    const m = sharedTodayMessages(useI18n().locale);
     const now = useNowMinutes();
     const [dayNumber, setDayNumber] = useState<number | null>(null);
     const [night, setNight] = useNightMode(NIGHT_KEY);
@@ -50,45 +53,47 @@ export default function SharedTodayView({ payload, scope, label }: {
         : null;
 
     return (
-        <TodaySheet
-            plan={plan}
-            trip={payload.trip}
-            now={now}
-            sun={sun ? { sunrise: sun.sunrise, sunset: sun.sunset } : null}
-            night={night}
-            onNightChange={setNight}
-            onSelectDay={canBrowse ? (next) => {
-                if (payload.days.some((day) => day.day_number === next)) setDayNumber(next);
-            } : undefined}
-            footer={(
-                <>
-                    {/* The guide travels with an `all` link: the notes are the
-                        part of the planning that is useful on the trip. */}
-                    {payload.notes.length > 0 && (
-                        <div className="mt-4 space-y-2">
-                            {payload.notes.map((note) => (
-                                <details
-                                    key={note.id}
-                                    className="rounded-2xl border border-gray-200 night:border-gray-800
-                                        bg-white night:bg-gray-900 p-4"
-                                >
-                                    <summary className="min-h-8 cursor-pointer font-medium">
-                                        {note.title}
-                                    </summary>
-                                    <p className="mt-2 whitespace-pre-wrap text-sm text-gray-700
-                                        night:text-gray-200">
-                                        {note.body}
-                                    </p>
-                                </details>
-                            ))}
+        <TodayMessages.Provider value={m}>
+            <TodaySheet
+                plan={plan}
+                trip={payload.trip}
+                now={now}
+                sun={sun ? { sunrise: sun.sunrise, sunset: sun.sunset } : null}
+                night={night}
+                onNightChange={setNight}
+                onSelectDay={canBrowse ? (next) => {
+                    if (payload.days.some((day) => day.day_number === next)) setDayNumber(next);
+                } : undefined}
+                footer={(
+                    <>
+                        {/* The guide travels with an `all` link: the notes are the
+                            part of the planning that is useful on the trip. */}
+                        {payload.notes.length > 0 && (
+                            <div className="mt-4 space-y-2">
+                                {payload.notes.map((note) => (
+                                    <details
+                                        key={note.id}
+                                        className="rounded-2xl border border-gray-200 night:border-gray-800
+                                            bg-white night:bg-gray-900 p-4"
+                                    >
+                                        <summary className="min-h-8 cursor-pointer font-medium">
+                                            {note.title}
+                                        </summary>
+                                        <p className="mt-2 whitespace-pre-wrap text-sm text-gray-700
+                                            night:text-gray-200">
+                                            {note.body}
+                                        </p>
+                                    </details>
+                                ))}
+                            </div>
+                        )}
+                        <div className="mt-8 space-y-1 text-center text-xs text-gray-400">
+                            {label && <p>{m.shared} {label}</p>}
+                            <p>{m.readOnly} {canBrowse ? m.allDays : m.onlyToday}</p>
                         </div>
-                    )}
-                    <div className="mt-8 space-y-1 text-center text-xs text-gray-400">
-                        {label && <p>Shared with {label}</p>}
-                        <p>Read-only. {canBrowse ? 'Every day of the trip.' : 'Today only.'}</p>
-                    </div>
-                </>
-            )}
-        />
+                    </>
+                )}
+            />
+        </TodayMessages.Provider>
     );
 }

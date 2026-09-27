@@ -9,6 +9,7 @@ import { getSiteConfig } from '@/lib/config';
 import { cookies } from 'next/headers';
 import { ADMIN_COOKIE, verifyAdminToken } from '@/lib/auth';
 import { I18nProvider } from '@/components/I18nProvider';
+import { guestWeddingDate } from '@/lib/i18n/wedding';
 import { getI18n } from '@/lib/i18n/server';
 
 // Force this layout to be dynamic so it re-reads config on every request
@@ -32,13 +33,13 @@ const geistMono = localFont({
 
 export async function generateMetadata(): Promise<Metadata> {
   const config = getSiteConfig();
-  const { m, fill } = getI18n();
+  const { m, fill, locale } = getI18n();
   const couple = config.brideName && config.groomName
     ? `${config.brideName} & ${config.groomName}`
     : m.meta.ourWedding;
   return {
     title: fill(m.meta.title, { couple }),
-    description: fill(m.meta.description, { date: config.weddingDate || '' }),
+    description: fill(m.meta.description, { date: guestWeddingDate(locale, config.weddingDate) }),
     // Linked explicitly because the manifest is a route handler now, not the
     // `app/manifest.ts` convention — that export gets no request and so could
     // only ever emit one variant. The admin layout overrides this.

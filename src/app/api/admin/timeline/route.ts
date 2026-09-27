@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import { writeJsonAtomic } from '@/lib/config';
-import { PHOTOS_DIR, rejectUpload, resolveInPhotos, safeImageFilename, cleanImageUpload } from '@/lib/uploads';
+import { PHOTOS_DIR, resolveInPhotos, processImageUpload } from '@/lib/uploads';
 
 const CONFIG_PATH = path.join(process.cwd(), 'public/config/timeline.json');
 
@@ -18,17 +18,20 @@ interface Milestone {
     photo?: string;
 }
 
-/** Save an uploaded milestone photo, or return the reason it was refused. */
-function storePhoto(file: File, slot: 1 | 2): Promise<{ filename: string } | { error: string }> {
-    const problem = rejectUpload(file);
-    if (problem) return Promise.resolve({ error: problem });
-    const filename = safeImageFilename(file.name, `${Date.now()}-${slot}-`);
-    if (!filename) return Promise.resolve({ error: 'Unsupported image type' });
-    if (!fs.existsSync(PHOTOS_DIR)) fs.mkdirSync(PHOTOS_DIR, { recursive: true });
-    return cleanImageUpload(file).then((buf) => {
-        fs.writeFileSync(path.join(PHOTOS_DIR, filename), buf);
-        return { filename };
-    });
+/** Validate both slots before writing either one or removing the old photos. */
+async function addPhotos(files: [File | null, string][], photos: string[], aligns: string[]) {
+    const pending = [];
+    for (const [file, align] of files) {
+        if (!(file instanceof File) || photos.length >= 2) continue;
+        const image = await processImageUpload(file);
+        if ('error' in image) return image.error;
+        pending.push(image);
+        photos.push(image.filename);
+        aligns.push(align);
+    }
+    if (pending.length) fs.mkdirSync(PHOTOS_DIR, { recursive: true });
+    for (const image of pending) fs.writeFileSync(path.join(PHOTOS_DIR, image.filename), image.data);
+    return null;
 }
 
 function removeStored(filename: string) {
@@ -82,13 +85,8 @@ export async function POST(request: Request) {
         const photos: string[] = [];
         const photoAligns: string[] = [];
 
-        for (const [file, align, slot] of [[file1, photo1Align, 1], [file2, photo2Align, 2]] as const) {
-            if (!(file instanceof File)) continue;
-            const stored = await storePhoto(file, slot);
-            if ('error' in stored) return NextResponse.json({ error: stored.error }, { status: 400 });
-            photos.push(stored.filename);
-            photoAligns.push(align);
-        }
+        const error = await addPhotos([[file1, photo1Align], [file2, photo2Align]], photos, photoAligns);
+        if (error) return NextResponse.json({ error }, { status: 400 });
 
         const milestones = getTimeline();
         const newMilestone: Milestone = {
@@ -151,27 +149,22 @@ export async function PATCH(request: Request) {
             existingAligns = [];
         }
 
-        // Delete photos that were removed
+        // Keep old photos until the replacement has been saved.
         const oldPhotos = milestones[milestoneIndex].photos || [];
         const photosToDelete = oldPhotos.filter((p: string) => !existingPhotos.includes(p));
-        photosToDelete.forEach((photo: string) => removeStored(photo));
 
         // Start with existing photos and alignments
         const updatedPhotos = [...existingPhotos];
         const updatedAligns = [...existingAligns];
 
-        for (const [file, align, slot] of [[file1, photo1Align, 1], [file2, photo2Align, 2]] as const) {
-            if (!(file instanceof File) || updatedPhotos.length >= 2) continue;
-            const stored = await storePhoto(file, slot);
-            if ('error' in stored) return NextResponse.json({ error: stored.error }, { status: 400 });
-            updatedPhotos.push(stored.filename);
-            updatedAligns.push(align);
-        }
+        const error = await addPhotos([[file1, photo1Align], [file2, photo2Align]], updatedPhotos, updatedAligns);
+        if (error) return NextResponse.json({ error }, { status: 400 });
 
         milestones[milestoneIndex].photos = updatedPhotos;
         milestones[milestoneIndex].photoAligns = updatedAligns;
 
         saveTimeline(milestones);
+        photosToDelete.forEach(removeStored);
         return NextResponse.json({ success: true, milestone: milestones[milestoneIndex] });
     } catch (error) {
         console.error('Timeline update error:', error);

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { cleanImageUpload } from '@/lib/uploads';
+import { processImageUpload } from '@/lib/uploads';
 import fs from 'fs';
 import path from 'path';
 import pool from '@/lib/db';
@@ -35,12 +35,12 @@ export async function POST(request: Request) {
         await ensureFinanceTables();
         const form = await request.formData();
         const id = Math.trunc(Number(form.get('id')));
-        const file = form.get('file') as File | null;
+        const file = form.get('file');
 
         if (!Number.isFinite(id) || id <= 0) {
             return NextResponse.json({ error: 'Valid purchase id required' }, { status: 400 });
         }
-        if (!file) return NextResponse.json({ error: 'No file provided' }, { status: 400 });
+        if (!(file instanceof File)) return NextResponse.json({ error: 'No file provided' }, { status: 400 });
         if (file.size > MAX_BYTES) {
             return NextResponse.json({ error: 'File is larger than 12MB' }, { status: 400 });
         }
@@ -56,14 +56,14 @@ export async function POST(request: Request) {
         );
         if (!existing.rowCount) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
+        const upload = ext === 'pdf'
+            ? { data: Buffer.from(await file.arrayBuffer()), extension: ext }
+            : await processImageUpload(file);
+        if ('error' in upload) return NextResponse.json({ error: upload.error }, { status: 400 });
+
         fs.mkdirSync(RECEIPTS_DIR, { recursive: true });
-        // Include the id so a receipt is traceable back to its purchase, and a
-        // timestamp so replacing one busts any cached copy.
-        const filename = `purchase-${id}-${Date.now()}.${ext}`;
-        fs.writeFileSync(
-            path.join(RECEIPTS_DIR, filename),
-            await cleanImageUpload(file),
-        );
+        const filename = `purchase-${id}-${Date.now()}.${upload.extension}`;
+        fs.writeFileSync(path.join(RECEIPTS_DIR, filename), upload.data);
 
         deleteStored(existing.rows[0].receipt_path);
         const stored = `receipts/${filename}`;

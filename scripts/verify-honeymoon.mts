@@ -7,6 +7,7 @@
  * No database and no network: this covers the maths and parsing that decide
  * where a pin lands and what date a day shows.
  */
+import { sharedTodayMessages, englishToday } from '../src/lib/i18n/today';
 import {
     arcPoints, arrivalsOn, legArrivalDay, legEnds, legIsOvernight, travelModeMeta,
     boundsOf, dateForDay, distanceKm, formatDayDate, formatDistance, formatTime,
@@ -1128,6 +1129,17 @@ console.log('\nTrip mode — today');
         !/[*_`#]/.test(dayTwoText.replace(/https:\S+/g, '')));
     check('a 12-hour trip copies 12-hour times',
         dayText(dayTwo, { time_format: '12h' }).includes('11:00 AM – 12:30 PM'));
+    const german = sharedTodayMessages('de');
+    const germanDay = dayText(dayTwo, { time_format: '24h' }, { messages: german });
+    check('the German share link and clipboard use the same dates and headings',
+        germanDay.startsWith('Tag 2 von ') && germanDay.includes('September')
+        && germanDay.includes('HEUTE NACHT') && germanDay.includes('TAGESPLAN')
+        && germanDay.includes('Sunset walk') && germanDay.includes('11:00 – 12:30'));
+    check('German day labels count from the date shown',
+        relativeDayLabel('2026-09-15', '2026-09-15', german) === 'Heute'
+        && relativeDayLabel('2026-09-18', '2026-09-15', german) === 'In 3 Tagen');
+    check('other share languages retain the English planner labels',
+        sharedTodayMessages('sv') === englishToday && sharedTodayMessages('en') === englishToday);
     const dayOne = planForDay(payload, 1);
     check('a leg leaving today is a departure',
         dayOne.departures.length === 1 && dayOne.departures[0].to_text === 'Ubud');

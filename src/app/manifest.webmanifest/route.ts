@@ -17,12 +17,15 @@
  * here has no effect on an already-installed icon until it's re-added.
  */
 import { NextRequest, NextResponse } from 'next/server';
+import { guestWeddingDate } from '@/lib/i18n/wedding';
+import { getI18n } from '@/lib/i18n/server';
 import { getSiteConfig } from '@/lib/config';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
     const config = getSiteConfig();
+    const { m, fill, locale } = getI18n();
     const isAdmin = request.nextUrl.searchParams.get('app') === 'admin';
 
     // Both names or neither — "Our & Wedding" is worse than a generic title.
@@ -39,14 +42,14 @@ export async function GET(request: NextRequest) {
         id: isAdmin ? '/admin' : '/',
         name: isAdmin
             ? `${couple ? `${couple} ` : ''}Wedding Admin`
-            : (couple ? `${couple} | The Wedding` : 'Our Wedding'),
+            : (couple ? fill(m.meta.title, { couple }) : m.meta.ourWedding),
         // iOS truncates the Home Screen label around 12 characters anyway.
-        short_name: isAdmin ? 'Admin' : (couple ?? 'Our Wedding'),
+        short_name: isAdmin ? 'Admin' : (couple ?? m.meta.ourWedding),
         description: isAdmin
             ? 'Manage RSVPs, finances, photos and page content.'
             : (config.weddingDate
-                ? `Join us in celebrating our wedding on ${config.weddingDate}.`
-                : 'Our wedding website.'),
+                ? fill(m.meta.description, { date: guestWeddingDate(locale, config.weddingDate) })
+                : m.meta.ourWedding),
         start_url: isAdmin ? '/admin' : '/',
         scope: '/',
         display: 'standalone',

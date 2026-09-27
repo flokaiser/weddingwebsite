@@ -60,7 +60,7 @@ export function parseEventTime(time: string): number | null {
     if (/^(noon|midday)$/.test(text)) return 12 * 60;
     if (/^midnight$/.test(text)) return 0;
 
-    const match = text.match(/^(\d{1,4})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?$/);
+    const match = text.match(/^(\d{1,4})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?|uhr)?$/);
     if (!match) return null;
 
     const digits = match[1];

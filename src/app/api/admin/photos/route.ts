@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import { writeJsonAtomic } from '@/lib/config';
-import { PHOTOS_DIR, cleanImageUpload, rejectUpload, resolveInPhotos, safeImageFilename } from '@/lib/uploads';
+import { PHOTOS_DIR, processImageUpload, resolveInPhotos } from '@/lib/uploads';
 
 const CONFIG_PATH = path.join(process.cwd(), 'public/config/photos.json');
 
@@ -73,20 +73,18 @@ export async function POST(request: Request) {
         if (!(file instanceof File)) {
             return NextResponse.json({ error: 'No file uploaded' }, { status: 400 });
         }
-        const problem = rejectUpload(file);
-        if (problem) return NextResponse.json({ error: problem }, { status: 400 });
-
-        const filename = safeImageFilename(file.name);
-        if (!filename) return NextResponse.json({ error: 'Unsupported image type' }, { status: 400 });
+        const image = await processImageUpload(file);
+        if ('error' in image) return NextResponse.json({ error: image.error }, { status: 400 });
+        const { filename, data } = image;
 
         if (!fs.existsSync(PHOTOS_DIR)) fs.mkdirSync(PHOTOS_DIR, { recursive: true });
-        fs.writeFileSync(path.join(PHOTOS_DIR, filename), await cleanImageUpload(file));
+        fs.writeFileSync(path.join(PHOTOS_DIR, filename), data);
 
         const newPhoto = await withPhotos((photos) => {
             const photo: Photo = {
                 id: Date.now(),
                 filename,
-                alt: path.basename(file.name),
+                alt: '',
                 category,
                 hearted: false,
                 order: photos.length, // Place at end by default

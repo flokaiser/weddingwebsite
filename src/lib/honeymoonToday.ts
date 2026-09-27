@@ -11,9 +11,10 @@
  * and the read-only link a partner opens.
  */
 import {
-    addDays, categoryMeta, dateForDay, daysBetween, formatDate, formatTime, isoOf, legArrivalDay,
+    addDays, categoryMeta, dateForDay, daysBetween, formatTime, isoOf, legArrivalDay,
     legIsOvernight, todayIso, travelModeMeta,
 } from './honeymoon';
+import { englishToday } from './i18n/today';
 import type {
     Booking, Day, HoneymoonPayload, Place, Stop, TravelLeg, Trip, TripInfo,
 } from './honeymoon';
@@ -372,13 +373,13 @@ export function stopWindow(stop: DayStop, format: '12h' | '24h'): string | null 
  * "In 3 days", "3 days ago" — by its date against the device's, or null for an
  * undated one.
  */
-export function relativeDayLabel(date: string | null, today = todayIso()): string | null {
+export function relativeDayLabel(date: string | null, today = todayIso(), m = englishToday): string | null {
     const diff = daysBetween(today, date);
     if (diff == null) return null;
-    if (diff === 0) return 'Today';
-    if (diff === -1) return 'Yesterday';
-    if (diff === 1) return 'Tomorrow';
-    return diff > 0 ? `In ${diff} days` : `${-diff} days ago`;
+    if (diff === 0) return m.today;
+    if (diff === -1) return m.yesterday;
+    if (diff === 1) return m.tomorrow;
+    return diff > 0 ? m.future(diff) : m.past(-diff);
 }
 
 /**
@@ -387,10 +388,12 @@ export function relativeDayLabel(date: string | null, today = todayIso()): strin
  * No markdown — a text message would print the asterisks.
  */
 export function dayText(plan: TodayPlan, trip: Pick<Trip, 'time_format'>, extra: {
+    messages?: typeof englishToday;
     weather?: { kind: 'forecast' | 'climate'; high: number | null; low: number | null;
         rain_chance: number | null; label: string | null } | null;
     sun?: { sunrise: string | null; sunset: string | null } | null;
 } = {}): string {
+    const m = extra.messages ?? englishToday;
     const format = trip.time_format === '12h' ? '12h' : '24h';
     const at = (time: string | null) => (time ? (format === '12h' ? formatTime(time) : time) : null);
     const join = (parts: (string | null | undefined | false)[], by = ' · ') =>
@@ -408,7 +411,7 @@ export function dayText(plan: TodayPlan, trip: Pick<Trip, 'time_format'>, extra:
                 + (leg.flight_no ? ` (${leg.flight_no})` : ''),
             join([
                 join([at(leg.depart_time), at(leg.arrive_time)], ' → ')
-                    + (legIsOvernight(leg) ? ' (+1 day)' : ''),
+                    + (legIsOvernight(leg) ? ` ${m.overnight}` : ''),
                 terminals, leg.confirmation_ref, note,
             ]),
         ].filter(Boolean);
@@ -419,22 +422,22 @@ export function dayText(plan: TodayPlan, trip: Pick<Trip, 'time_format'>, extra:
     sections.push([
         join([
             plan.dayNumber == null ? null
-                : `Day ${plan.dayNumber}${plan.totalDays ? ` of ${plan.totalDays}` : ''}`,
-            formatDate(plan.date),
+                : m.day(plan.dayNumber, plan.totalDays),
+            m.date(plan.date),
         ]),
         plan.day?.title ?? '',
         weather ? join([
             `${weather.kind === 'climate' ? '≈ ' : ''}${weather.high != null ? `${Math.round(weather.high)}°` : ''}`
                 + (weather.low != null ? ` / ${Math.round(weather.low)}°` : ''),
             weather.label,
-            weather.rain_chance != null && `${Math.round(weather.rain_chance)}% rain`,
+            weather.rain_chance != null && `${Math.round(weather.rain_chance)}% ${m.rain}`,
         ]) : '',
-        sun?.sunrise && sun.sunset ? `Sunrise ${sun.sunrise} · sunset ${sun.sunset}` : '',
+        sun?.sunrise && sun.sunset ? `${m.sunrise} ${sun.sunrise} · ${m.sunset} ${sun.sunset}` : '',
     ].filter(Boolean));
 
     if (plan.arrivals.length) {
-        sections.push(['🛬 LANDING TODAY', ...plan.arrivals.flatMap(({ leg, fromDayNumber }) =>
-            legLines(leg, `left on day ${fromDayNumber}`))]);
+        sections.push([`🛬 ${m.landing.toUpperCase()}`, ...plan.arrivals.flatMap(({ leg, fromDayNumber }) =>
+            legLines(leg, m.left(fromDayNumber)))]);
     }
 
     if (plan.base) {
@@ -442,50 +445,50 @@ export function dayText(plan: TodayPlan, trip: Pick<Trip, 'time_format'>, extra:
         const booking = plan.stops.find((stop) => stop.booking)?.booking ?? null;
         const own = booking && booking.place_id === base.id ? booking : null;
         sections.push([
-            '🏨 TONIGHT',
+            `🏨 ${m.tonight.toUpperCase()}`,
             join([base.name, plan.baseNights && plan.baseNight
-                ? `night ${plan.baseNight} of ${plan.baseNights}` : null], ' — '),
+                ? m.night(plan.baseNight, plan.baseNights) : null], ' — '),
             base.address ?? '',
             own ? join([
-                own.confirmation && `Ref ${own.confirmation}`,
-                at(own.check_in_time) && `check in ${at(own.check_in_time)}`,
-                at(own.check_out_time) && `out by ${at(own.check_out_time)}`,
+                own.confirmation && `${m.ref} ${own.confirmation}`,
+                at(own.check_in_time) && `${m.checkIn} ${at(own.check_in_time)}`,
+                at(own.check_out_time) && `${m.checkOut} ${at(own.check_out_time)}`,
                 own.contact,
             ]) : '',
             mapLink(base) ?? '',
         ].filter(Boolean));
     } else if (plan.day) {
-        sections.push(['🏨 TONIGHT', 'No stay set for this day.']);
+        sections.push([`🏨 ${m.tonight.toUpperCase()}`, m.noStay]);
     }
 
     if (plan.departures.length) {
-        sections.push(['🚗 TRAVEL TODAY', ...plan.departures.flatMap((leg) => legLines(leg))]);
+        sections.push([`🚗 ${m.travel.toUpperCase()}`, ...plan.departures.flatMap((leg) => legLines(leg))]);
     }
 
     if (plan.day) {
         if (!plan.stops.length) {
-            sections.push(['📍 THE DAY', 'A free day.']);
+            sections.push([`📍 ${m.schedule.toUpperCase()}`, m.free]);
         } else {
             const stops = plan.stops.map((stop) => {
                 const category = stop.place ? categoryMeta(stop.place.category) : null;
                 const booking = stop.booking?.confirmation ? join([
-                    `Ref ${stop.booking.confirmation}`,
+                    `${m.ref} ${stop.booking.confirmation}`,
                     stop.booking.party_size && stop.booking.kind !== 'stay'
-                        ? `table for ${stop.booking.party_size}` : null,
+                        ? `${m.table} ${stop.booking.party_size}` : null,
                     stop.booking.dress_code,
                 ]) : '';
                 return [
                     join([stopWindow(stop, format), `${category ? `${category.icon} ` : ''}${stop.label}`]),
                     stop.address ?? '',
-                    stop.place?.best_time ? `Best: ${stop.place.best_time}` : '',
+                    stop.place?.best_time ? `${m.best}: ${stop.place.best_time}` : '',
                     stop.stop.notes?.trim() ?? '',
                     booking,
                     mapLink({ lat: stop.lat, lng: stop.lng, name: stop.label, address: stop.address }) ?? '',
                 ].filter(Boolean).join('\n');
             });
-            sections.push(['📍 THE DAY', stops.join('\n\n')]);
+            sections.push([`📍 ${m.schedule.toUpperCase()}`, stops.join('\n\n')]);
         }
-        if (plan.day.notes?.trim()) sections.push(['📝 NOTES', plan.day.notes.trim()]);
+        if (plan.day.notes?.trim()) sections.push([`📝 ${m.shortNotes.toUpperCase()}`, plan.day.notes.trim()]);
     }
 
     return sections.map((lines) => lines.join('\n')).join('\n\n');

@@ -11,6 +11,19 @@ All notable changes to this project are documented here, newest at the top.
 > renders those three as coloured badges. Bump the patch on every deploy, the minor when
 > asked. Entries predating this convention carry a date but no time.
 
+## v0.10.52 — [Unreleased] German dates, photo privacy and ARM64 builds (`flo_adjustments`, 2026-12-29 17:50)
+
+### Added
+- Wedding settings accept German dates. Selecting Deutsch also formats guest times and translates the shared honeymoon view and copied day.
+
+### Changed
+- The production and demo seeder workflows build for Linux ARM64 only.
+- New images must pass metadata removal. Animated GIF and WebP uploads keep their frames. HEIC images are converted to JPEG when the server can decode them.
+
+### Fixed
+- New gallery photos no longer expose the original filename in alternative text.
+- A rejected replacement leaves the previous timeline or navigation photo in place.
+
 ## v0.10.51 — [Released] The admin menu fits the screen (`main`, 2026-11-07 15:14)
 
 ### Changed

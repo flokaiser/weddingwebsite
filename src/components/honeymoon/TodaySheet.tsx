@@ -1,14 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { createContext, useContext, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
-    categoryMeta, formatDate, formatTime, legIsOvernight, travelModeMeta,
+    categoryMeta, formatTime, legIsOvernight, travelModeMeta,
 } from '@/lib/honeymoon';
 import type { Trip } from '@/lib/honeymoon';
 import {
     dayText, emergencyFor, INFO_SECTIONS, minutesOf, navUrl, nextStop, relativeDayLabel, stopWindow,
 } from '@/lib/honeymoonToday';
 import type { DayStop, TodayPlan } from '@/lib/honeymoonToday';
+import { englishToday } from '@/lib/i18n/today';
+
+export const TodayMessages = createContext(englishToday);
 
 /**
  * The trip, as it looks on the morning of.
@@ -51,6 +54,7 @@ export default function TodaySheet({
     } | null;
     sun?: { sunrise: string | null; sunset: string | null } | null;
 }) {
+    const m = useContext(TodayMessages);
     const format = trip.time_format === '12h' ? '12h' : '24h';
     const [showEmergency, setShowEmergency] = useState(false);
 
@@ -74,7 +78,7 @@ export default function TodaySheet({
                         onNightChange={onNightChange}
                         onSelectDay={onSelectDay}
                         swipeDays={swipeDays}
-                        copyText={plan.day ? () => dayText(plan, trip, { weather, sun }) : undefined}
+                        copyText={plan.day ? () => dayText(plan, trip, { weather, sun, messages: m }) : undefined}
                     />
 
                     {(weather || sun?.sunrise) && (
@@ -87,7 +91,7 @@ export default function TodaySheet({
                                     {weather.low != null && ` / ${Math.round(weather.low)}°`}
                                     {weather.label && ` · ${weather.label}`}
                                     {weather.rain_chance != null
-                                        && ` · ${Math.round(weather.rain_chance)}% rain`}
+                                        && ` · ${Math.round(weather.rain_chance)}% ${m.rain}`}
                                 </span>
                             )}
                             {sun?.sunrise && sun.sunset && (
@@ -104,39 +108,34 @@ export default function TodaySheet({
                     <div data-swipe-slide>
                     {plan.standing === 'before' && plan.daysUntil != null && (
                         <Banner>
-                            {plan.daysUntil === 0
-                                ? 'You leave today.'
-                                : `${plan.daysUntil} ${plan.daysUntil === 1 ? 'day' : 'days'} until you leave — this is day one.`}
+                            {m.until(plan.daysUntil)}
                         </Banner>
                     )}
                     {plan.standing === 'after' && (
-                        <Banner>Welcome home. This is the last day of the trip.</Banner>
+                        <Banner>{m.welcome}</Banner>
                     )}
                     {plan.standing === 'undated' && (
-                        <Banner>
-                            The trip has no start date yet, so there is no &ldquo;today&rdquo; —
-                            showing day one.
-                        </Banner>
+                        <Banner>{m.undated}</Banner>
                     )}
 
                     {!plan.day ? (
                         <Card>
                             <p className="text-gray-600 night:text-gray-300">
-                                No days have been planned yet.
+                                {m.noPlan}
                             </p>
                         </Card>
                     ) : (
                         <div className="space-y-3">
                             {plan.arrivals.length > 0 && (
                                 <Card>
-                                    <SectionLabel>Landing today</SectionLabel>
+                                    <SectionLabel>{m.landing}</SectionLabel>
                                     <div className="mt-2 space-y-3">
                                         {plan.arrivals.map(({ leg, fromDayNumber }) => (
                                             <LegRow
                                                 key={leg.id}
                                                 leg={leg}
                                                 format={format}
-                                                note={`left on day ${fromDayNumber}`}
+                                                note={m.left(fromDayNumber)}
                                             />
                                         ))}
                                     </div>
@@ -147,7 +146,7 @@ export default function TodaySheet({
 
                             {plan.departures.length > 0 && (
                                 <Card>
-                                    <SectionLabel>Travel today</SectionLabel>
+                                    <SectionLabel>{m.travel}</SectionLabel>
                                     <div className="mt-2 space-y-3">
                                         {plan.departures.map((leg) => (
                                             <LegRow key={leg.id} leg={leg} format={format} />
@@ -158,13 +157,11 @@ export default function TodaySheet({
 
                             <Card>
                                 <SectionLabel>
-                                    {plan.stops.length ? 'The day' : 'Nothing planned'}
+                                    {plan.stops.length ? m.schedule : m.empty}
                                 </SectionLabel>
                                 {plan.stops.length === 0 ? (
                                     <p className="mt-2 text-gray-600 night:text-gray-300">
-                                        A free day. {plan.base
-                                            ? `You are at ${plan.base.name}.`
-                                            : ''}
+                                        {m.free} {plan.base && m.location(plan.base.name)}
                                     </p>
                                 ) : (
                                     <ol className="mt-3 space-y-3">
@@ -182,7 +179,7 @@ export default function TodaySheet({
 
                             {plan.day.notes && (
                                 <Card>
-                                    <SectionLabel>Notes for the day</SectionLabel>
+                                    <SectionLabel>{m.notes}</SectionLabel>
                                     <p className="mt-2 whitespace-pre-wrap text-gray-700 night:text-gray-200">
                                         {plan.day.notes}
                                     </p>
@@ -203,7 +200,7 @@ export default function TodaySheet({
                                 night:bg-rose-950/40 px-4 text-left"
                         >
                             <span className="font-medium text-rose-900 night:text-rose-200">
-                                Emergency &amp; documents
+                                {m.emergency}
                             </span>
                             <span className="text-rose-400 night:text-rose-500">
                                 {showEmergency ? '▲' : '▼'}
@@ -212,8 +209,8 @@ export default function TodaySheet({
                         {showEmergency && (
                             <Card className="mt-2">
                                 <SectionLabel>
-                                    {emergency.country}
-                                    {emergency.guessed && ' — no country set for today’s base'}
+                                    {m.label(emergency.country)}
+                                    {emergency.guessed && ` — ${m.noCountry}`}
                                 </SectionLabel>
                                 <div className="mt-2 grid grid-cols-2 gap-2">
                                     {emergency.numbers.map((entry) => (
@@ -224,7 +221,7 @@ export default function TodaySheet({
                                                 bg-rose-600 px-4 text-white active:bg-rose-700"
                                         >
                                             <span className="text-xs uppercase tracking-wide opacity-80">
-                                                {entry.label}
+                                                {m.label(entry.label)}
                                             </span>
                                             <span className="text-lg font-semibold tabular-nums">
                                                 {entry.number}
@@ -238,7 +235,7 @@ export default function TodaySheet({
                                             <div key={section.key}>
                                                 <dt className="text-xs font-semibold uppercase
                                                     tracking-wide text-gray-500 night:text-gray-400">
-                                                    {section.label}
+                                                    {m.label(section.label)}
                                                 </dt>
                                                 <dd className="mt-0.5 whitespace-pre-wrap text-gray-800
                                                     night:text-gray-100">
@@ -250,8 +247,7 @@ export default function TodaySheet({
                                 )}
                                 {!infoFilled.length && (
                                     <p className="mt-3 text-sm text-gray-500 night:text-gray-400">
-                                        Insurance, embassy and contact details can be filled in on
-                                        the portal&apos;s Settings tab — they show up here.
+                                        {m.missingInfo}
                                     </p>
                                 )}
                             </Card>
@@ -307,9 +303,10 @@ function Header({ plan, trip, night, onNightChange, onSelectDay, swipeDays = fal
     /** The day as text for a message; no button when there is no day to send. */
     copyText?: () => string;
 }) {
+    const m = useContext(TodayMessages);
     // By the shown day's date, not the trip's standing: every day of a trip
     // under way used to say "Today".
-    const relative = plan.dayNumber != null ? relativeDayLabel(plan.date) : null;
+    const relative = plan.dayNumber != null ? relativeDayLabel(plan.date, undefined, m) : null;
     return (
         <div className="mb-4">
             <div className="flex items-start justify-between gap-3">
@@ -320,15 +317,15 @@ function Header({ plan, trip, night, onNightChange, onSelectDay, swipeDays = fal
                     </p>
                     <h1 className="mt-0.5 text-2xl font-semibold">
                         {plan.dayNumber == null
-                            ? 'No days yet'
-                            : `Day ${plan.dayNumber}${plan.totalDays ? ` of ${plan.totalDays}` : ''}`}
+                            ? m.noDays
+                            : m.day(plan.dayNumber, plan.totalDays)}
                     </h1>
                     <p className="text-gray-600 night:text-gray-300">
-                        {plan.date ? formatDate(plan.date) : 'No dates set'}
+                        {m.date(plan.date) ?? m.noDates}
                         {plan.day?.title ? ` · ${plan.day.title}` : ''}
                         {relative && (
                             <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ${
-                                relative === 'Today'
+                                relative === m.today
                                     ? 'bg-accent text-white'
                                     : 'bg-gray-100 text-gray-600 night:bg-gray-800 night:text-gray-300'}`}>
                                 {relative}
@@ -342,7 +339,7 @@ function Header({ plan, trip, night, onNightChange, onSelectDay, swipeDays = fal
                     <button
                         type="button"
                         onClick={() => onNightChange(!night)}
-                        aria-label={night ? 'Switch to daylight' : 'Switch to night'}
+                        aria-label={night ? m.daylight : m.dark}
                         className="flex size-11 shrink-0 items-center justify-center rounded-full
                             border border-gray-200 night:border-gray-700 text-lg"
                     >
@@ -358,14 +355,14 @@ function Header({ plan, trip, night, onNightChange, onSelectDay, swipeDays = fal
             {onSelectDay && plan.dayNumber != null && (
                 <div className={`mt-3 items-center gap-2 ${swipeDays ? 'hidden md:flex' : 'flex'}`}>
                     <DayArrow
-                        label="Previous day"
+                        label={m.previousDay}
                         glyph="‹"
                         to={plan.dayNumber - 1}
                         disabled={plan.dayNumber <= 1}
                         onSelectDay={onSelectDay}
                     />
                     <DayArrow
-                        label="Next day"
+                        label={m.nextDay}
                         glyph="›"
                         to={plan.dayNumber + 1}
                         disabled={plan.totalDays != null && plan.dayNumber >= plan.totalDays}
@@ -384,6 +381,7 @@ function Header({ plan, trip, night, onNightChange, onSelectDay, swipeDays = fal
  * site opened over the LAN by IP, where `navigator.clipboard` is missing.
  */
 function CopyDayButton({ text }: { text: () => string }) {
+    const m = useContext(TodayMessages);
     const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
     useEffect(() => {
         if (state === 'idle') return;
@@ -433,7 +431,7 @@ function CopyDayButton({ text }: { text: () => string }) {
             </svg>
             {/* An icon on a phone, beside the night switch, so the day's title keeps its room. */}
             <span className="max-md:sr-only">
-                {state === 'copied' ? 'Copied' : state === 'failed' ? 'Couldn’t copy' : 'Copy day'}
+                {state === 'copied' ? m.copied : state === 'failed' ? m.failed : m.copy}
             </span>
         </button>
     );
@@ -467,6 +465,7 @@ function DayArrow({ label, glyph, to, disabled, onSelectDay }: {
     label: string; glyph: string; to: number; disabled: boolean;
     onSelectDay: (dayNumber: number) => void;
 }) {
+    const m = useContext(TodayMessages);
     return (
         <button
             type="button"
@@ -481,32 +480,33 @@ function DayArrow({ label, glyph, to, disabled, onSelectDay }: {
             {/* Says where it goes, so the row reads on day one too, when the
                 left arrow has nowhere to go and used to look like an empty box. */}
             {glyph === '‹'
-                ? <><span aria-hidden className="text-lg leading-none">‹</span>{disabled ? 'First day' : `Day ${to}`}</>
-                : <>{disabled ? 'Last day' : `Day ${to}`}<span aria-hidden className="text-lg leading-none">›</span></>}
+                ? <><span aria-hidden className="text-lg leading-none">‹</span>{disabled ? m.first : m.day(to)}</>
+                : <>{disabled ? m.last : m.day(to)}<span aria-hidden className="text-lg leading-none">›</span></>}
         </button>
     );
 }
 
 function BaseCard({ plan, format }: { plan: TodayPlan; format: '12h' | '24h' }) {
+    const m = useContext(TodayMessages);
     const { base } = plan;
     if (!base) {
         return (
             <Card>
-                <SectionLabel>Tonight</SectionLabel>
+                <SectionLabel>{m.tonight}</SectionLabel>
                 <p className="mt-2 text-gray-600 night:text-gray-300">
-                    No stay set for this day.
+                    {m.noStay}
                 </p>
             </Card>
         );
     }
     const nights = plan.baseNights && plan.baseNight
-        ? `Night ${plan.baseNight} of ${plan.baseNights}`
+        ? m.night(plan.baseNight, plan.baseNights)
         : null;
     return (
         <Card>
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <SectionLabel>Tonight</SectionLabel>
+                    <SectionLabel>{m.tonight}</SectionLabel>
                     <p className="mt-1 truncate text-lg font-semibold">{base.name}</p>
                     {nights && (
                         <p className="text-sm text-gray-500 night:text-gray-400">{nights}</p>
@@ -525,6 +525,7 @@ function BaseCard({ plan, format }: { plan: TodayPlan; format: '12h' | '24h' }) 
 }
 
 function BookingLine({ plan, format }: { plan: TodayPlan; format: '12h' | '24h' }) {
+    const m = useContext(TodayMessages);
     const booking = plan.stops.find((stop) => stop.booking)?.booking
         ?? null;
     const forBase = booking && plan.base && booking.place_id === plan.base.id ? booking : null;
@@ -532,9 +533,9 @@ function BookingLine({ plan, format }: { plan: TodayPlan; format: '12h' | '24h' 
     if (!use) return null;
     const at = (time: string | null) => (time ? (format === '12h' ? formatTime(time) : time) : null);
     const parts = [
-        use.confirmation ? `Ref ${use.confirmation}` : null,
-        at(use.check_in_time) ? `check in ${at(use.check_in_time)}` : null,
-        at(use.check_out_time) ? `out by ${at(use.check_out_time)}` : null,
+        use.confirmation ? `${m.ref} ${use.confirmation}` : null,
+        at(use.check_in_time) ? `${m.checkIn} ${at(use.check_in_time)}` : null,
+        at(use.check_out_time) ? `${m.checkOut} ${at(use.check_out_time)}` : null,
     ].filter(Boolean);
     if (!parts.length && !use.contact) return null;
     return (
@@ -547,7 +548,7 @@ function BookingLine({ plan, format }: { plan: TodayPlan; format: '12h' | '24h' 
                     className="ml-auto flex min-h-11 items-center rounded-full bg-gray-900
                         night:bg-gray-100 px-4 text-sm font-medium text-white night:text-gray-900"
                 >
-                    Call the hotel
+                    {m.call}
                 </a>
             )}
         </div>
@@ -564,6 +565,7 @@ function LegRow({ leg, format, note }: {
     format: '12h' | '24h';
     note?: string;
 }) {
+    const m = useContext(TodayMessages);
     const meta = travelModeMeta(leg.mode);
     const at = (time: string | null) => (time ? (format === '12h' ? formatTime(time) : time) : null);
     const terminals = [
@@ -585,7 +587,7 @@ function LegRow({ leg, format, note }: {
                 </p>
                 <p className="text-sm text-gray-600 night:text-gray-300 tabular-nums">
                     {[at(leg.depart_time), at(leg.arrive_time)].filter(Boolean).join(' → ')}
-                    {legIsOvernight(leg) && ' (+1 day)'}
+                    {legIsOvernight(leg) && ` ${m.overnight}`}
                     {terminals && ` · ${terminals}`}
                     {leg.confirmation_ref && ` · ${leg.confirmation_ref}`}
                     {note && ` · ${note}`}
@@ -598,6 +600,7 @@ function LegRow({ leg, format, note }: {
 function StopRow({ stop, format, isNext }: {
     stop: DayStop; format: '12h' | '24h'; isNext: boolean;
 }) {
+    const m = useContext(TodayMessages);
     const window = stopWindow(stop, format);
     const category = stop.place ? categoryMeta(stop.place.category) : null;
     return (
@@ -616,7 +619,7 @@ function StopRow({ stop, format, isNext }: {
                         {isNext && (
                             <span className="rounded-full bg-accent px-2 py-0.5 text-xs
                                 font-semibold text-white">
-                                Next
+                                {m.next}
                             </span>
                         )}
                     </div>
@@ -631,7 +634,7 @@ function StopRow({ stop, format, isNext }: {
                     )}
                     {stop.place?.best_time && (
                         <p className="mt-0.5 text-sm text-gray-500 night:text-gray-400">
-                            Best: {stop.place.best_time}
+                            {m.best}: {stop.place.best_time}
                         </p>
                     )}
                     {stop.stop.notes && (
@@ -642,8 +645,8 @@ function StopRow({ stop, format, isNext }: {
                     )}
                     {stop.booking?.confirmation && (
                         <p className="mt-1 text-sm text-gray-600 night:text-gray-300">
-                            Ref {stop.booking.confirmation}
-                            {stop.booking.party_size ? ` · table for ${stop.booking.party_size}` : ''}
+                            {m.ref} {stop.booking.confirmation}
+                            {stop.booking.party_size ? ` · ${m.table} ${stop.booking.party_size}` : ''}
                             {stop.booking.dress_code ? ` · ${stop.booking.dress_code}` : ''}
                         </p>
                     )}
@@ -666,6 +669,7 @@ function StopRow({ stop, format, isNext }: {
 function NavButton({ target }: {
     target: { lat?: number | null; lng?: number | null; name?: string | null; address?: string | null };
 }) {
+    const m = useContext(TodayMessages);
     const pinned = target.lat != null && target.lng != null;
     const named = (target.name ?? '').trim() || (target.address ?? '').trim();
     if (!pinned && !named) return null;
@@ -678,7 +682,7 @@ function NavButton({ target }: {
                 night:bg-gray-100 px-4 text-sm font-medium text-white night:text-gray-900
                 active:opacity-80"
         >
-            Navigate
+            {m.navigate}
         </a>
     );
 }
