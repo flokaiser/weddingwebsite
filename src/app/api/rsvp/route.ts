@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import pool from '@/lib/db';
-import { foldName, foldNameSql } from '@/lib/names';
+import { cleanName, foldName, foldNameSql } from '@/lib/names';
 import { getSiteConfig } from '@/lib/config';
 import { createTransporter, escapeHtml, getCoupleName, getMailFrom, isMailConfigured } from '@/lib/mail';
 import { verifyRsvpLink } from '@/lib/rsvpLink';
-import { effectiveRsvpMode } from '@/lib/rsvpMode';
-import { existingRsvpFor } from '@/lib/rsvpHousehold';
+import { effectiveRsvpMode, hasRsvpReply, type EffectiveRsvpMode } from '@/lib/rsvpMode';
+import { includeDietaryNotes, type DietaryEntry } from '@/lib/dietary';
 import { isPastWeddingDay } from '@/lib/weddingDate';
 import { cleanAnswers, formatAnswer, type Answers } from '@/lib/rsvpQuestions';
 import { getI18n } from '@/lib/i18n/server';
@@ -92,7 +92,7 @@ function parseInput(body: unknown): RsvpInput | string {
  * guest list without anyone noticing. That refusal is also why an unlisted
  * name passes every mode's gate uncontested: there is nothing to protect.
  */
-async function saveRsvp(input: RsvpInput): Promise<{ id: number; isUpdate: boolean }> {
+async function saveRsvp(input: RsvpInput, mode: EffectiveRsvpMode, householdId?: number): Promise<{ id: number; isUpdate: boolean }> {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
@@ -100,7 +100,7 @@ async function saveRsvp(input: RsvpInput): Promise<{ id: number; isUpdate: boole
         const guestRow = await client.query(
             `SELECT id, guest_name, party_size FROM guest_list
               WHERE LOWER(TRIM(guest_name)) = LOWER(TRIM($1)) AND invited = true
-              ORDER BY id ASC LIMIT 1`,
+              ORDER BY id ASC LIMIT 1 FOR UPDATE`,
             [input.guestName],
         );
         if (guestRow.rows.length === 0) {
@@ -114,7 +114,7 @@ async function saveRsvp(input: RsvpInput): Promise<{ id: number; isUpdate: boole
         const count = input.attending ? Math.max(1, input.guestCount) : 0;
 
         const existing = await client.query(
-            'SELECT id, dietary_restrictions, answers FROM rsvps WHERE LOWER(TRIM(guest_name)) = LOWER(TRIM($1)) ORDER BY created_at DESC LIMIT 1',
+            'SELECT id, attending, email, dietary_restrictions, answers FROM rsvps WHERE LOWER(TRIM(guest_name)) = LOWER(TRIM($1)) ORDER BY created_at DESC LIMIT 1 FOR UPDATE',
             [guest.guest_name],
         );
 
@@ -123,25 +123,38 @@ async function saveRsvp(input: RsvpInput): Promise<{ id: number; isUpdate: boole
         // answer already on file.
         const questions = getSiteConfig().rsvpQuestions ?? [];
         const before = existing.rows[0];
-        const prevPeople = new Map<string, unknown>(
+        // Recheck after locking the household so two first replies cannot
+        // both pass verification and overwrite each other.
+        const isUpdate = hasRsvpReply(before);
+        if (mode !== 'simple' && householdId !== guest.id) {
+            throw Object.assign(new Error('not-on-list'), { status: 404 });
+        }
+        if (mode === 'verify' && isUpdate) {
+            const onFile = (before.email || '').trim().toLowerCase();
+            if (!onFile || onFile !== input.email.trim().toLowerCase()) {
+                throw Object.assign(new Error(getI18n().m.api.emailMismatchGoBack), { status: 403 });
+            }
+        }
+        const prevPeople = new Map<string, DietaryEntry>(
             (Array.isArray(before?.dietary_restrictions) ? before.dietary_restrictions : [])
-                .map((d: { name?: string; answers?: unknown }) => [foldName(d?.name), d?.answers]),
+                .map((d: DietaryEntry) => [foldName(cleanName(d?.name)), d]),
         );
         const dietaryJson = input.dietary
             ? JSON.stringify(input.dietary.map((d) => {
-                const answers = cleanAnswers(questions, 'person', d.answers, prevPeople.get(foldName(String(d.name ?? ''))));
+                const previous = prevPeople.get(foldName(cleanName(String(d.name ?? ''))));
+                const answers = cleanAnswers(questions, 'person', d.answers, previous?.answers);
                 const { answers: _sent, ...rest } = d;
                 void _sent;
-                return Object.keys(answers).length ? { ...rest, answers } : rest;
+                const entry = mode === 'verify' && !isUpdate ? includeDietaryNotes(rest, previous) : rest;
+                return Object.keys(answers).length ? { ...entry, answers } : entry;
             }))
             : null;
         const householdAnswers = cleanAnswers(questions, 'household', input.householdAnswers, before?.answers);
         input.savedAnswers = { household: householdAnswers, dietary: dietaryJson };
 
         let id: number;
-        const isUpdate = existing.rows.length > 0;
-        if (isUpdate) {
-            id = existing.rows[0].id;
+        if (before) {
+            id = before.id;
             await client.query(
                 `UPDATE rsvps
                     SET email = $1, phone = $2, attending = $3, number_of_guests = $4,
@@ -324,63 +337,18 @@ async function handle(request: Request, method: 'POST' | 'PUT') {
     }
 
     try {
-        // The write gate — shape depends on the site's RSVP mode
-        // (`effectiveRsvpMode()`, never trusted from the client):
-        //
-        // - 'simple' skips this block entirely: no household resolution, no
-        //   check, `saveRsvp` runs straight off `input.guestName` exactly as
-        //   it did before either of the other modes existed. An admin's
-        //   explicit choice to reopen that gap, not a default.
-        // - 'link' and 'verify' both resolve which household this write
-        //   targets before anything is saved — a POST by the name in the
-        //   body, a PUT by the existing RSVP row it edits (`body.id`) — and
-        //   both then confirm `body.guestName` resolves to that *same*
-        //   household: without that check a guest's own valid proof (their
-        //   own link, or their own on-file email) could carry a different
-        //   household's name, and the write below — which saves by
-        //   `input.guestName`, not by id — would land on that other
-        //   household instead of the one just gated.
-        // - 'link' then requires a token minted for that household. 'verify'
-        //   only requires anything when that household already has an RSVP
-        //   on file (nothing to protect on a first one): the email in this
-        //   request must match the email already on file for it.
-        //
-        // A name that matches no household skips the gate in every mode and
-        // falls into `saveRsvp`'s refusal below: a name the admin never
-        // listed writes nothing, so it needs no proof. That is deliberately
-        // left as-is (the demo instance lives entirely in it).
         const mode = effectiveRsvpMode(getSiteConfig().rsvpMode, isMailConfigured());
-
-        if (mode !== 'simple') {
-            const household = await householdFor(method, record, input.guestName);
-            if (household) {
-                const writeTarget = await matchHousehold(input.guestName);
-                const sameHousehold = !!writeTarget && writeTarget.id === household.id;
-
-                if (mode === 'link') {
-                    const link = await verifyRsvpLink(typeof record.token === 'string' ? record.token : null);
-                    if (!link || link.guestListId !== household.id || !sameHousehold) {
-                        return NextResponse.json(
-                            { error: getI18n().m.api.needsLink },
-                            { status: 403 }
-                        );
-                    }
-                } else {
-                    const existingRsvp = await existingRsvpFor(household.guest_name);
-                    if (existingRsvp) {
-                        const onFile = (existingRsvp.email || '').trim().toLowerCase();
-                        if (!onFile || onFile !== input.email.trim().toLowerCase() || !sameHousehold) {
-                            return NextResponse.json(
-                                { error: getI18n().m.api.emailMismatchGoBack },
-                                { status: 403 }
-                            );
-                        }
-                    }
-                }
+        // POST identifies the household by name, PUT by RSVP id. saveRsvp
+        // checks the actual locked guest row against that household in both modes.
+        const household = mode === 'simple' ? null : await householdFor(method, record, input.guestName);
+        if (mode === 'link') {
+            const link = await verifyRsvpLink(typeof record.token === 'string' ? record.token : null);
+            if (!link || link.guestListId !== household?.id) {
+                return NextResponse.json({ error: getI18n().m.api.needsLink }, { status: 403 });
             }
         }
 
-        const { id, isUpdate } = await saveRsvp(input);
+        const { id, isUpdate } = await saveRsvp(input, mode, household?.id);
         await sendEmails(input);
         return NextResponse.json({ success: true, id, updated: isUpdate });
     } catch (error) {
@@ -391,8 +359,8 @@ async function handle(request: Request, method: 'POST' | 'PUT') {
                 { status: 404 },
             );
         }
-        if (status === 400) {
-            return NextResponse.json({ error: (error as Error).message }, { status: 400 });
+        if (status === 400 || status === 403) {
+            return NextResponse.json({ error: (error as Error).message }, { status });
         }
         console.error('RSVP API Error:', error);
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

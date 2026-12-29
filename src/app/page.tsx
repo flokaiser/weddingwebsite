@@ -1,3 +1,4 @@
+import { pageVisibility } from '@/lib/pageVisibility';
 import Link from 'next/link';
 import { getSiteConfig } from '@/lib/config';
 import CountdownClock from '@/components/CountdownClock';
@@ -25,7 +26,9 @@ function renderWithLinks(text: string) {
     });
 }
 
-export default function Home() {
+export default async function Home() {
+  const { hiddenPaths } = await pageVisibility();
+  const showAbout = !hiddenPaths.includes('/about');
   const config = getSiteConfig();
   const { m, fill, locale } = getI18n();
   const h = m.home;
@@ -165,57 +168,57 @@ export default function Home() {
         </div>
       </div>
 
-      {/* ── About Section (anchor target for nav "About" link) ──
-           No background here: each inner band carries its own solid colour so
-           the rounded tops can reveal the band above them. */}
-      <div id="about" className="relative">
-
-        {/* Header */}
-        <div className="relative -mt-8 rounded-t-[80px] py-20 bg-gray-50 shadow-[0_-8px_24px_-4px_rgba(0,0,0,0.12)]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-            <FadeIn animation="slide-up">
-              <h2 className="text-4xl font-serif text-gray-900 tracking-tight sm:text-5xl md:text-6xl">
-                {h.about}
-              </h2>
-            </FadeIn>
-            <FadeIn animation="slide-up" delay={100}>
-              <p className="mt-4 max-w-2xl mx-auto text-xl text-gray-500 font-serif italic">
-                {config.ourStoryTitle || h.storyTitle}
-              </p>
-            </FadeIn>
-          </div>
-        </div>
-
-        {/* How We Met */}
-        <div className="relative -mt-8 rounded-t-[80px] py-16 overflow-hidden shadow-[0_-8px_24px_-4px_rgba(0,0,0,0.12)]" style={{ backgroundColor: aboutBgColor }}>
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="relative lg:grid lg:grid-cols-2 lg:gap-8 items-center">
-              <FadeIn animation="slide-right">
-                <div>
-                  <h3 className="text-2xl font-serif text-gray-900 tracking-tight sm:text-3xl mb-4">
-                    {config.howWeMetTitle || h.howWeMet}
-                  </h3>
-                  <div className="mt-3 text-lg text-gray-600 leading-relaxed whitespace-pre-line">
-                    {config.ourStoryBody || h.storyBody}
-                  </div>
-                </div>
-              </FadeIn>
-              <FadeIn animation="slide-left" delay={100}>
-                <div className="mt-10 lg:mt-0 relative">
-                  <div className="aspect-w-3 aspect-h-4 rounded-3xl overflow-hidden bg-gray-100 shadow-xl border-4 border-white transform md:rotate-2 hover:rotate-0 transition-transform duration-500">
-                    {config.aboutHero ? (
-                      <img src={photoSrc(config.aboutHero, 'large')} srcSet={photoSrcSet(config.aboutHero)} sizes="(max-width: 1024px) 100vw, 50vw" alt={h.couplePhotoAlt} className="h-full w-full object-cover" loading="lazy" />
-                    ) : (
-                      <div className="flex items-center justify-center h-full w-full bg-gray-200 text-gray-400 p-8 text-center">
-                        {h.couplePhotoPlaceholder}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </FadeIn>
+      <div id={showAbout ? 'about' : 'home-content'} className="relative">
+        {showAbout && (
+          <>
+            {/* Header */}
+            <div className="relative -mt-8 rounded-t-[80px] py-20 bg-gray-50 shadow-[0_-8px_24px_-4px_rgba(0,0,0,0.12)]">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+                <FadeIn animation="slide-up">
+                  <h2 className="text-4xl font-serif text-gray-900 tracking-tight sm:text-5xl md:text-6xl">
+                    {h.about}
+                  </h2>
+                </FadeIn>
+                <FadeIn animation="slide-up" delay={100}>
+                  <p className="mt-4 max-w-2xl mx-auto text-xl text-gray-500 font-serif italic">
+                    {config.ourStoryTitle || h.storyTitle}
+                  </p>
+                </FadeIn>
+              </div>
             </div>
-          </div>
-        </div>
+
+            {/* How We Met */}
+            <div className="relative -mt-8 rounded-t-[80px] py-16 overflow-hidden shadow-[0_-8px_24px_-4px_rgba(0,0,0,0.12)]" style={{ backgroundColor: aboutBgColor }}>
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div className="relative lg:grid lg:grid-cols-2 lg:gap-8 items-center">
+                  <FadeIn animation="slide-right">
+                    <div>
+                      <h3 className="text-2xl font-serif text-gray-900 tracking-tight sm:text-3xl mb-4">
+                        {config.howWeMetTitle || h.howWeMet}
+                      </h3>
+                      <div className="mt-3 text-lg text-gray-600 leading-relaxed whitespace-pre-line">
+                        {config.ourStoryBody || h.storyBody}
+                      </div>
+                    </div>
+                  </FadeIn>
+                  <FadeIn animation="slide-left" delay={100}>
+                    <div className="mt-10 lg:mt-0 relative">
+                      <div className="aspect-w-3 aspect-h-4 rounded-3xl overflow-hidden bg-gray-100 shadow-xl border-4 border-white transform md:rotate-2 hover:rotate-0 transition-transform duration-500">
+                        {config.aboutHero ? (
+                          <img src={photoSrc(config.aboutHero, 'large')} srcSet={photoSrcSet(config.aboutHero)} sizes="(max-width: 1024px) 100vw, 50vw" alt={h.couplePhotoAlt} className="h-full w-full object-cover" loading="lazy" />
+                        ) : (
+                          <div className="flex items-center justify-center h-full w-full bg-gray-200 text-gray-400 p-8 text-center">
+                            {h.couplePhotoPlaceholder}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </FadeIn>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
 
         {/* Venue Section */}
         {(!isBasicMode || showVenue) && (

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { hasRsvpReply } from '@/lib/rsvpMode';
 import { getI18n } from '@/lib/i18n/server';
 import { matchHouseholdByName, matchedSeat, existingRsvpFor, buildVerifiedPayload } from '@/lib/rsvpHousehold';
 
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
 
         const existingRsvp = await existingRsvpFor(guest.guest_name);
         // Nothing on file: this route is only for confirming an existing RSVP.
-        if (!existingRsvp) return NextResponse.json(invalid(), { status: 400 });
+        if (!existingRsvp || !hasRsvpReply(existingRsvp)) return NextResponse.json(invalid(), { status: 400 });
 
         const onFile = (existingRsvp.email || '').trim().toLowerCase();
         if (!onFile || onFile !== email) return NextResponse.json(invalid(), { status: 400 });

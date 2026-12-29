@@ -11,6 +11,12 @@ All notable changes to this project are documented here, newest at the top.
 > renders those three as coloured badges. Bump the patch on every deploy, the minor when
 > asked. Entries predating this convention carry a date but no time.
 
+## v0.10.53 — [Unreleased] About visibility and first replies (`flo_adjustments`, 2026-12-29 21:46)
+
+### Fixed
+- Hiding About removes the introduction, couple photo and menu link for guests. The venue, wedding details, FAQs and navigation cards keep their own settings. Signed-in admins can still preview the introduction.
+- In email verification mode, a household with only meal notes can send its first RSVP without confirming a previous email. The first reply reuses the saved row and keeps dietary notes for attending guests. Both acceptances and declines still require verification for later edits.
+
 ## v0.10.52 — [Unreleased] German dates, photo privacy and ARM64 builds (`flo_adjustments`, 2026-12-29 17:50)
 
 ### Added

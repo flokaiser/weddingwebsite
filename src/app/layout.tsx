@@ -6,8 +6,7 @@ import AppShell from '@/components/AppShell';
 import DemoBanner from '@/components/DemoBanner';
 import { demoStatus } from '@/lib/demo';
 import { getSiteConfig } from '@/lib/config';
-import { cookies } from 'next/headers';
-import { ADMIN_COOKIE, verifyAdminToken } from '@/lib/auth';
+import { pageVisibility } from '@/lib/pageVisibility';
 import { I18nProvider } from '@/components/I18nProvider';
 import { guestWeddingDate } from '@/lib/i18n/wedding';
 import { getI18n } from '@/lib/i18n/server';
@@ -71,15 +70,6 @@ export async function generateViewport(): Promise<Viewport> {
   };
 }
 
-async function getIsAdmin(): Promise<boolean> {
-  try {
-    const cookieStore = await cookies();
-    return (await verifyAdminToken(cookieStore.get(ADMIN_COOKIE)?.value)) !== null;
-  } catch {
-    return false;
-  }
-}
-
 export default async function RootLayout({
   children,
 }: Readonly<{
@@ -87,7 +77,7 @@ export default async function RootLayout({
 }>) {
   const config = getSiteConfig();
   const i18n = getI18n();
-  const isAdmin = await getIsAdmin();
+  const { isAdmin, hiddenPaths } = await pageVisibility();
   const { demo: isDemo } = demoStatus();
 
   // suppressHydrationWarning below is for the inline script in <head>, which
@@ -142,6 +132,7 @@ export default async function RootLayout({
           logoMode={config.logoMode}
           weddingLogo={config.weddingLogo}
           isAdmin={isAdmin}
+          hiddenPaths={hiddenPaths}
           weddingDate={config.weddingDate}
           weddingLocation={config.weddingLocation}
           footerHeroImage={config.footerHeroImage}

@@ -32,3 +32,8 @@ export function effectiveRsvpMode(configured: RsvpModeSetting | undefined, mailC
     if (mode === 'auto') return mailConfigured ? 'link' : 'verify';
     return mode;
 }
+
+/** The admin can save meal notes before the household has replied. A decline is a reply too. */
+export function hasRsvpReply(row: { attending?: boolean | null } | null | undefined): boolean {
+    return typeof row?.attending === 'boolean';
+}

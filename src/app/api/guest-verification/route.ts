@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSiteConfig } from '@/lib/config';
 import { isMailConfigured } from '@/lib/mail';
-import { effectiveRsvpMode } from '@/lib/rsvpMode';
+import { effectiveRsvpMode, hasRsvpReply } from '@/lib/rsvpMode';
 import { getI18n } from '@/lib/i18n/server';
 import { matchHouseholdByName, matchedSeat, existingRsvpFor, buildVerifiedPayload } from '@/lib/rsvpHousehold';
 import { isPastWeddingDay } from '@/lib/weddingDate';
@@ -66,9 +66,8 @@ export async function POST(request: Request) {
 
     // mode === 'verify'
     const existingRsvp = await existingRsvpFor(guest.guest_name);
-    if (!existingRsvp) {
-      // Nothing on file to protect, so the form opens — but without the
-      // household's stored email and phone: the guest types their own.
+    if (!hasRsvpReply(existingRsvp)) {
+      // A name alone must not reveal stored notes, answers or contact details.
       return NextResponse.json({ ...buildVerifiedPayload(guest, matched, null, false), mode });
     }
     return NextResponse.json({ verified: true, mode, matched, hasExistingRsvp: true, locked });

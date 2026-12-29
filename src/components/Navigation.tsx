@@ -17,6 +17,7 @@ interface NavigationProps {
     logoMode?: boolean;
     weddingLogo?: string;
     isAdmin?: boolean;
+    hiddenPaths: string[];
     /**
      * The demo instance. The admin button is always offered — the whole point of
      * the demo is that anyone can walk into the admin panel, and a button they
@@ -33,13 +34,13 @@ export default function Navigation({
     logoMode = false,
     weddingLogo = '',
     isAdmin = false,
+    hiddenPaths,
     isDemo = false,
 }: NavigationProps) {
     const i18n = useI18n();
     const [isOpen, setIsOpen]       = useState(false);
     const [basicMode, setBasicMode] = useState(false);
     const [registryEnabled, setReg] = useState(false);
-    const [hiddenPaths, setHidden]  = useState<Set<string>>(new Set());
     const [scrolled, setScrolled]   = useState(false);
     const [pillWidth, setPillWidth] = useState(0);
     const logoRef  = useRef<HTMLDivElement>(null);
@@ -55,13 +56,6 @@ export default function Navigation({
             .then(r => r.json())
             .then(d => { setBasicMode(d.basicMode || false); setReg(d.registry?.enabled || false); })
             .catch(() => {});
-        if (!isAdmin) {
-            fetch('/api/wip-status')
-                .then(r => r.json())
-                .then((d: Record<string, { is_hidden: boolean }>) =>
-                    setHidden(new Set(Object.entries(d).filter(([, v]) => v.is_hidden).map(([k]) => k))))
-                .catch(() => {});
-        }
     }, [isAdmin]);
 
     // Listen for scroll changes
@@ -133,7 +127,7 @@ export default function Navigation({
         ? allLinks.filter(l => basicModePages.includes(l.href))
         : allLinks
     ).filter(l => l.href !== '/registry' || registryEnabled || isAdmin)
-     .filter(l => isAdmin || !hiddenPaths.has(l.href));
+     .filter(l => isAdmin || !hiddenPaths.includes(l.href === '/#about' ? '/about' : l.href));
 
     // Nav link click side-effects.
     //  • Home            → reset the hero back to the full slideshow

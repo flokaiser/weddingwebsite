@@ -42,7 +42,7 @@ function eio(t: number) {
 
 /** Scroll the #about band into view, leaving room for the nav island. */
 function scrollToAbout(behavior: ScrollBehavior) {
-  const el = document.getElementById('about');
+  const el = document.getElementById('about') ?? document.getElementById('home-content');
   if (!el) return;
   const top = el.getBoundingClientRect().top + window.scrollY - ABOUT_OFFSET;
   window.scrollTo({ top: Math.max(0, top), behavior });

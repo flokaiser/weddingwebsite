@@ -15,6 +15,8 @@ import {
 } from '../src/lib/rsvpQuestions';
 import { mealParts, mealTally, tallyParts, tally, csvHeaders, csvRows, DEFAULT_EXPORT_OPTIONS } from '../src/lib/seatingExport';
 import type { SeatingExportData } from '../src/lib/seatingExport';
+import { hasRsvpReply } from '../src/lib/rsvpMode';
+import { includeDietaryNotes } from '../src/lib/dietary';
 import { foldName } from '../src/lib/names';
 
 let failures = 0;
@@ -29,6 +31,20 @@ function check(label: string, condition: boolean, detail = '') {
         console.log(`  ✗ ${label}${detail ? ` — ${detail}` : ''}`);
     }
 }
+
+check('no row or only meal notes means a first reply',
+    !hasRsvpReply(null) && !hasRsvpReply({ attending: null }));
+check('both an acceptance and a decline require verification',
+    hasRsvpReply({ attending: true }) && hasRsvpReply({ attending: false }));
+const combined = includeDietaryNotes(
+    { vegetarian: true, nut_allergy: false, other_text: 'No dairy' },
+    { nut_allergy: true, kids_meal: true, other_text: 'No shellfish' },
+);
+check('an unseen note survives a first reply alongside new restrictions',
+    !!combined.vegetarian && !!combined.nut_allergy && !!combined.kids_meal
+    && combined.other_text === 'No shellfish\nNo dairy');
+check('explicit meal choice replaces a different meal choice',
+    !includeDietaryNotes({ no_meal: true }, { kids_meal: true }).kids_meal);
 
 const entree: RsvpQuestion = {
     id: 'q_meal', label: 'Which entrée?', type: 'choice', scope: 'person', required: true, meal: true,

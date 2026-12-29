@@ -14,6 +14,7 @@ interface AppShellProps {
   logoMode?: boolean;
   weddingLogo?: string;
   isAdmin: boolean;
+  hiddenPaths: string[];
   /** The demo instance: the admin button is always offered, and there is a banner. */
   isDemo?: boolean;
   weddingDate?: string;
@@ -29,6 +30,7 @@ export default function AppShell({
   logoMode,
   weddingLogo,
   isAdmin,
+  hiddenPaths,
   isDemo = false,
   weddingDate,
   weddingLocation,
@@ -61,6 +63,7 @@ export default function AppShell({
             logoMode={logoMode}
             weddingLogo={weddingLogo}
             isAdmin={isAdmin}
+            hiddenPaths={hiddenPaths}
             isDemo={isDemo}
           />
         </div>
@@ -94,6 +97,7 @@ export default function AppShell({
         logoMode={logoMode}
         weddingLogo={weddingLogo}
         isAdmin={isAdmin}
+        hiddenPaths={hiddenPaths}
         isDemo={isDemo}
       />
       <OfflineManager />

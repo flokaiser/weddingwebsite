@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { hasRsvpReply } from '@/lib/rsvpMode';
 import { DEFAULT_ROOM_BLOCK_MESSAGE } from '@/lib/roomBlock';
 import { askedQuestions, formatAnswer, missingRequired, type AnswerValue, type Answers, type RsvpQuestion } from '@/lib/rsvpQuestions';
 import QuestionField from '@/components/rsvp/QuestionField';
@@ -228,7 +229,7 @@ export default function RSVPForm({ coupleNames = '', roomBlockHotel = '', roomBl
 
         // Notes the couple typed in for a household that has not answered are
         // prefilled, but the form still starts as a first reply.
-        const answered = data.existingRsvp?.attending === true || data.existingRsvp?.attending === false;
+        const answered = hasRsvpReply(data.existingRsvp);
         // Before v0.10.42 the household's answer was the named guest's too.
         const primaryAnswer = typeof data.guest.primary_attending === 'boolean'
             ? data.guest.primary_attending
@@ -500,7 +501,7 @@ export default function RSVPForm({ coupleNames = '', roomBlockHotel = '', roomBl
             .map(q => [q.id, householdAnswers[q.id]]));
 
         try {
-            const isUpdate = existingRsvp !== null;
+            const isUpdate = existingRsvp !== null && hasRsvpReply(existingRsvp);
             setWasUpdate(isUpdate);
             const response = await fetch('/api/rsvp', {
                 method: isUpdate ? 'PUT' : 'POST',
@@ -1152,7 +1153,7 @@ export default function RSVPForm({ coupleNames = '', roomBlockHotel = '', roomBl
                         className="flex flex-1 justify-center rounded-full bg-accent px-6 py-3 text-base font-medium text-white shadow-md transition-all hover:-translate-y-0.5 hover:bg-accent-dark focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 disabled:translate-y-0 disabled:opacity-50"
                     >
                         {status === 'submitting'
-                            ? (existingRsvp ? t.updating : t.sending)
+                            ? (hasRsvpReply(existingRsvp) ? t.updating : t.sending)
                             : allDeclined
                                 ? t.sendRegrets
                                 : (existingRsvp && existingRsvp.attending != null ? t.updateRsvp : t.sendRsvp)}

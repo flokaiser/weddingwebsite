@@ -81,7 +81,7 @@ export interface ExistingRsvp {
  * plus-one's own name would never find it — look it up by the household's. */
 export async function existingRsvpFor(primaryGuestName: string): Promise<ExistingRsvp | null> {
     const result = await pool.query(
-        'SELECT * FROM rsvps WHERE LOWER(guest_name) = LOWER($1) ORDER BY created_at DESC LIMIT 1',
+        'SELECT * FROM rsvps WHERE LOWER(TRIM(guest_name)) = LOWER(TRIM($1)) ORDER BY created_at DESC LIMIT 1',
         [primaryGuestName.trim()]
     );
     if (result.rows.length === 0) return null;
@@ -124,8 +124,8 @@ export function buildVerifiedPayload(
             party_size: guest.party_size,
             email: withContact ? guest.email : null,
             phone: withContact ? guest.phone : null,
-            party_members: guest.party_members,
-            primary_attending: guest.primary_attending,
+            party_members: withContact ? guest.party_members : guest.party_members.map(({ name }) => ({ name })),
+            primary_attending: withContact ? guest.primary_attending : null,
         },
         matched,
         existingRsvp,

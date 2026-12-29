@@ -235,3 +235,24 @@ export function signature(entries: DietaryEntry[] | null | undefined): string {
             .sort((a, b) => a[0].localeCompare(b[0])),
     );
 }
+
+/** First replies in verify mode cannot see the couple's notes. Unchecked
+ * boxes on that blank form must not silently clear an allergy or meal choice. */
+export function includeDietaryNotes(entry: DietaryEntry, notes?: DietaryEntry): DietaryEntry {
+    if (!notes) return entry;
+    const merged = { ...entry };
+    for (const key of ['vegetarian', 'vegan', 'gluten_free', 'nut_allergy', 'other'] as const) {
+        if (notes[key]) merged[key] = true;
+    }
+    if (!entry.kids_meal && !entry.no_meal) {
+        if (notes.no_meal) merged.no_meal = true;
+        else if (notes.kids_meal) merged.kids_meal = true;
+    }
+    const note = dietNote(notes);
+    if (note) {
+        const added = typeof entry.other_text === 'string' ? entry.other_text.trim() : '';
+        merged.other = true;
+        merged.other_text = added && added !== note ? [note, added].join('\n') : note;
+    }
+    return merged;
+}
